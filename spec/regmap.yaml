@@ -1,0 +1,121 @@
+# Copyright 2026 Dr. Kalam Silicon Forge
+# SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
+# Licensed under the Solderpad Hardware License v 2.1 (the "License"); you may not use this file except in
+# compliance with the License, or, at your option, the Apache License version 2.0. You may obtain a copy of
+# the License at https://solderpad.org/licenses/SHL-2.1/ (and see LICENSE in the kit root). Unless required by
+# applicable law or agreed to in writing, any work distributed under the License is distributed on an "AS IS"
+# BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# regmap.yaml - single source of truth for every SystemC VP Demo register (Specification v1.2, sections 3 and 7-9).
+# Generates fw/vp_demo.h (firmware) and sc/src/vp_demo_regmap.h (SystemC models) with tools/generate_register_map.py.
+# Never edit the generated files by hand: change this file, regenerate, and commit all three together.
+spec_version: "1.2"
+memories:
+  IMEM: {base: 0x00000000, bytes: 1024, note: "Fetch only; written by SPI boot (MEM-02)"}
+  DMEM: {base: 0x10000000, bytes: 256,  note: "Load/store, byte/half/word"}
+blocks:
+  - name: GPIO
+    base: 0x20000000
+    owner: B11
+    regs:
+      - {name: OUT,     offset: 0x00, access: RW, reset: 0, width: 8, desc: "Bits [7:0] drive gpio_o"}
+      - {name: OE,      offset: 0x04, access: RW, reset: 0, width: 8, desc: "Bits [7:0] drive gpio_oe (1 = output)"}
+      - {name: IN,      offset: 0x08, access: RO, reset: 0, width: 8, desc: "Synchronised gpio_i (GPIO-01, GPIO-02)"}
+      - {name: OUT_SET, offset: 0x0C, access: WO, reset: 0, width: 8, desc: "Sets each OUT bit whose wdata bit is 1"}
+      - {name: OUT_CLR, offset: 0x10, access: WO, reset: 0, width: 8, desc: "Clears each OUT bit whose wdata bit is 1"}
+      - {name: OUT_TGL, offset: 0x14, access: WO, reset: 0, width: 8, desc: "Toggles each OUT bit whose wdata bit is 1"}
+  - name: CNT
+    base: 0x20000100
+    owner: B11
+    regs:
+      - {name: CYCLE_LO,   offset: 0x00, access: RO, reset: 0, width: 32, desc: "Low half of CYCLE; reading latches the high half (CNT-03, CNT-06)"}
+      - {name: CYCLE_HI,   offset: 0x04, access: RO, reset: 0, width: 32, desc: "High half as latched by the last CYCLE_LO read"}
+      - {name: INSTRET_LO, offset: 0x08, access: RO, reset: 0, width: 32, desc: "Low half of INSTRET; reading latches the high half"}
+      - {name: INSTRET_HI, offset: 0x0C, access: RO, reset: 0, width: 32, desc: "High half as latched by the last INSTRET_LO read"}
+  - name: SPIM
+    base: 0x20000200
+    owner: P1
+    regs:
+      - name: CTRL
+        offset: 0x00
+        access: RW
+        reset: 0
+        width: 6
+        desc: "SPI master control; writes ignored while BUSY (SPIM-03)"
+        fields: {EN: 0, CPHA: 1, CPOL: 2, LSB_FIRST: 3, CS_ASSERT: 4, CS_SEL: 5}
+      - {name: CLKDIV, offset: 0x04, access: RW, reset: 3, width: 8, desc: "spim_sclk = clk / (2 x (CLKDIV + 1))"}
+      - {name: TXDATA, offset: 0x08, access: WO, reset: 0, width: 8, desc: "Write starts an 8-bit transfer; ignored while BUSY or EN = 0"}
+      - {name: RXDATA, offset: 0x0C, access: RO, reset: 0, width: 8, desc: "Last received byte; reading clears RX_VALID"}
+      - name: STATUS
+        offset: 0x10
+        access: RO
+        reset: 0
+        width: 2
+        desc: "Transfer status"
+        fields: {BUSY: 0, RX_VALID: 1}
+  - name: SPIS
+    base: 0x20000300
+    owner: P2
+    regs:
+      - {name: MBOX, offset: 0x00, count: 16, stride: 4, access: RW, reset: 0, width: 32, desc: "Mailbox registers shared with the SPI host"}
+      - name: CFG
+        offset: 0x40
+        access: RW
+        reset: 0
+        width: 2
+        desc: "Slave SPI mode; forced to mode 0 while boot_hold = 1"
+        fields: {CPHA: 0, CPOL: 1}
+      - name: STATUS
+        offset: 0x44
+        access: RW
+        reset: 0
+        width: 2
+        desc: "HOST_WROTE is write-1-to-clear; SELECTED is read-only"
+        fields: {HOST_WROTE: 0, SELECTED: 1}
+    commands: {WRITE_IMEM: 0x02, READ_IMEM: 0x03, WRITE_MBOX: 0x10, READ_MBOX: 0x11, READ_ID: 0x9F}
+  - name: I2CM
+    base: 0x20000400
+    owner: P3
+    regs:
+      - name: CTRL
+        offset: 0x00
+        access: RW
+        reset: 0
+        width: 1
+        desc: "I2C master enable; writes ignored while BUSY"
+        fields: {EN: 0}
+      - {name: PRESC, offset: 0x04, access: RW, reset: 62, width: 12, desc: "SCL period = 4 x (PRESC + 1) clocks"}
+      - name: CMD
+        offset: 0x08
+        access: WO
+        reset: 0
+        width: 5
+        desc: "One command per write (I2CM-05)"
+        fields: {START: 0, STOP: 1, WRITE: 2, READ: 3, NACK: 4}
+      - {name: TXDATA, offset: 0x0C, access: RW, reset: 0, width: 8, desc: "Byte to send; sampled when a WRITE starts"}
+      - {name: RXDATA, offset: 0x10, access: RO, reset: 0, width: 8, desc: "Last byte received"}
+      - name: STATUS
+        offset: 0x14
+        access: RO
+        reset: 0
+        width: 3
+        desc: "Bus status"
+        fields: {BUSY: 0, ACK_ERR: 1, BUS_ACTIVE: 2}
+  - name: I2CS
+    base: 0x20000500
+    owner: P4
+    regs:
+      - {name: REG, offset: 0x00, count: 8, stride: 4, access: RW, reset: 0, width: 8, desc: "Registers shared with the external I2C master"}
+      - {name: ADDR, offset: 0x20, access: RW, reset: 0x42, width: 7, desc: "The slave's own 7-bit address"}
+      - name: STATUS
+        offset: 0x24
+        access: RW
+        reset: 0
+        width: 2
+        desc: "MASTER_WROTE is write-1-to-clear; ADDRESSED is read-only"
+        fields: {MASTER_WROTE: 0, ADDRESSED: 1}
+  - name: SIM
+    base: 0x20000F00
+    owner: P5
+    regs:
+      - {name: PUTC, offset: 0x00, access: WO, reset: 0, width: 8, desc: "Low byte is printed by the virtual prototype"}
+      - {name: EXIT, offset: 0x04, access: WO, reset: 0, width: 32, desc: "Ends the simulation: 0 = pass, other = fail code"}

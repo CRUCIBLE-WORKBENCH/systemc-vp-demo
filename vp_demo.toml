@@ -1,0 +1,48 @@
+# Copyright 2026 Dr. Kalam Silicon Forge
+# SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
+# Licensed under the Solderpad Hardware License v 2.1 (the "License"); you may not use this file except in
+# compliance with the License, or, at your option, the Apache License version 2.0. You may obtain a copy of
+# the License at https://solderpad.org/licenses/SHL-2.1/ (and see LICENSE in the kit root). Unless required by
+# applicable law or agreed to in writing, any work distributed under the License is distributed on an "AS IS"
+# BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# vp_demo.toml - settings for one virtual-prototype run (Arch-VP section 9). Any key can be overridden:
+#   tools/build_run_check_vp.py run --set run.firmware=fw/build/echo.elf --set board.gpio_stim=echo
+[run]
+firmware   = "fw/prebuilt/blink.elf" # ELF (or .bin) to boot; fw/build/ after you run make -C fw
+board      = "single"                # single | duo
+boot       = "spi"                   # spi (real boot sequence, Spec section 6) | backdoor (fast load)
+expect     = "pass"                  # pass (EXIT 0) | halt (test expects the core to halt)
+max_cycles = 2000000                 # TIMEOUT after this many clocks
+trace      = ""                      # retire trace file for lockstep, e.g. "out/blink.trace"
+vcd        = ""                      # waveform file for GTKWave, e.g. "out/blink.vcd"
+spi_host_div = 8                     # external SPI host clock = clk / 8
+
+[board]
+spi_loopback  = true                 # single board: SPI master CS0 -> this chip's own SPI slave
+i2c_device    = true                 # external 16-register I2C device on the bus
+i2c_device_addr = 0x50
+i2c_stretch   = 0                    # clocks the external device stretches SCL after each ACK
+gpio_stim     = "none"               # none | echo (drives gpio_i[7:4] = 1..15 and checks gpio_o[3:0])
+
+[soc]
+imem_bytes = 1024                    # 256, 512 or 1024 (MAP-05)
+dmem_bytes = 256                     # power of two, 256-4096
+
+[views]
+# Which view each block uses: "model" (instructor SystemC model), "rtl" (your Verilated RTL),
+# or "shadow" (both side by side, stop at the first difference). rtl/shadow need: make -C sc RTL=<block>
+# Peripherals (VP-1)
+gpio = "model"
+spim = "model"
+spis = "model"
+i2cm = "model"
+i2cs = "model"
+# Core blocks (VP-2), B1 and B3-B8 of docs/BLOCK_PORTS.md
+pc_unit   = "model"   # B1  (Week 3)
+decoder   = "model"   # B3  (Week 6)
+imm_gen   = "model"   # B4  (Week 2)
+regfile   = "model"   # B5  (Week 3)
+alu       = "model"   # B6  (Week 2)
+alu_adder = "model"   # B6 sub-block (Week 1: your adder, through rtl_ref/core/week1/alu_adder.sv)
+br_cmp    = "model"   # B7  (Week 1: your comparator, through rtl_ref/core/week1/br_cmp.sv)
+lsu       = "model"   # B8  (Week 6)
